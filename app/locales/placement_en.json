@@ -1,0 +1,65 @@
+{
+  "E1": {
+    "topic": "arithmetic",
+    "text": "What will this code print?",
+    "options": ["3", "3.5", "4", "1"],
+    "answer": "3",
+    "explanation": "Two slashes perform floor division: the fractional part is discarded."
+  },
+  "E2": {
+    "topic": "lists",
+    "text": "What will this code print?",
+    "options": ["b", "a", "c", "error"],
+    "answer": "b",
+    "explanation": "Indexes start at zero, so items[1] is the second element."
+  },
+  "E3": {
+    "topic": "conditions",
+    "text": "Which operator makes the condition true for adults?",
+    "options": [">=", ">", "==", "<="],
+    "answer": ">=",
+    "explanation": "Adults are 18 or older, so we need “greater than or equal to”."
+  },
+  "M1": {
+    "topic": "list comprehensions",
+    "text": "What will this code print?",
+    "options": ["[0, 4, 16]", "[0, 1, 4, 9, 16]", "[4, 16]", "[0, 2, 4]"],
+    "answer": "[0, 4, 16]",
+    "explanation": "Only the even numbers 0, 2 and 4 are selected and squared."
+  },
+  "M2": {
+    "topic": "dictionaries",
+    "text": "What will this code print?",
+    "options": ["1", "0", "2", "KeyError"],
+    "answer": "1",
+    "explanation": "The key b does not exist yet, so get returns 0 and one is added."
+  },
+  "M3": {
+    "topic": "mutability",
+    "text": "What will this code print?",
+    "options": ["[0, 1] None", "[0] None", "[0, 1] [0, 1]", "[0] [0, 1]"],
+    "answer": "[0, 1] None",
+    "explanation": "The list changes in place, while a function without return returns None."
+  },
+  "H1": {
+    "topic": "default arguments",
+    "text": "What will this code print?",
+    "options": ["1 2", "1 1", "2 2", "error"],
+    "answer": "1 2",
+    "explanation": "The default list is created once and persists between calls."
+  },
+  "H2": {
+    "topic": "closures",
+    "text": "What will this code print?",
+    "options": ["[2, 2, 2]", "[0, 1, 2]", "[3, 3, 3]", "[0, 0, 0]"],
+    "answer": "[2, 2, 2]",
+    "explanation": "A closure keeps the variable itself, not its value when the function was created."
+  },
+  "H3": {
+    "topic": "generators",
+    "text": "What will this code print?",
+    "options": ["5 0", "5 5", "0 5", "error"],
+    "answer": "5 0",
+    "explanation": "A generator can be consumed only once: the second sum receives an empty sequence."
+  }
+}

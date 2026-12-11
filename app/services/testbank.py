@@ -27,15 +27,18 @@ class Question:
     answer: str = ""
     explanation: str = ""
 
-    def to_client(self) -> dict:
-        """The question without its answer, as sent to the browser."""
+    def to_client(self, language: str = "ru") -> dict:
+        """The localized question without its answer, as sent to the browser."""
+        from app.services.placement_i18n import question_content
+
+        content = question_content(self, language)
         return {
             "id": self.id,
             "difficulty": self.difficulty,
-            "topic": self.topic,
-            "text": self.text,
+            "topic": content["topic"],
+            "text": content["text"],
             "code": self.code,
-            "options": self.options,
+            "options": content["options"],
         }
 
 
