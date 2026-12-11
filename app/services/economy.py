@@ -20,6 +20,7 @@ from app.models import (
     UserItem,
     WheelSpin,
 )
+from app.services.exceptions import LocalizedError
 
 # Rewards are tuned so that the first skin can be bought on day one.
 COINS_PER_LESSON = 10
@@ -52,11 +53,8 @@ class LessonOutcome:
         return self.coins + self.daily_bonus + self.streak_bonus
 
 
-class EconomyError(Exception):
-    """The action is not allowed: not enough coins, no spins, or a locked tier.
-
-    The message is shown to the learner as is.
-    """
+class EconomyError(LocalizedError):
+    """An action rejected by the economy rules, localized at the API boundary."""
 
 
 class Economy:
@@ -83,7 +81,7 @@ class Economy:
             return
         new_balance = user.coins + amount
         if new_balance < 0:
-            raise EconomyError("Недостаточно монет")
+            raise EconomyError("error.not_enough_coins")
         user.coins = new_balance
         self.session.add(
             CoinTransaction(
@@ -173,7 +171,7 @@ class Economy:
     def spin(self, user: User) -> WheelSpin:
         """One wheel spin. The server picks the prize; a repeated request adds nothing."""
         if self.available_spins(user) <= 0 and not user.is_admin:
-            raise EconomyError("Вращений пока нет — пройдите ещё уроки")
+            raise EconomyError("error.no_spins")
 
         milestone = self.session.query(WheelSpin).filter(WheelSpin.user_id == user.id).count() + 1
         roll = secrets.randbelow(TOTAL_WEIGHT)
@@ -247,10 +245,10 @@ class Economy:
         if owned:
             return owned
         if item.tier > self.unlocked_tier(user):
-            raise EconomyError(f"Этот уровень откроется, когда пройдёшь модуль {item.tier - 1}")
+            raise EconomyError("error.tier_locked", module=item.tier - 1)
         price = self.price(user, item)
         if not user.is_admin and user.coins < price:
-            raise EconomyError(f"Не хватает {price - user.coins} монет")
+            raise EconomyError("error.coins_missing", count=price - user.coins)
 
         self._apply(
             user,
