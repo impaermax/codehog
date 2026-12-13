@@ -1,7 +1,7 @@
 [project]
 name = "codehogwarts"
-version = "0.1.0"
-description = "A gamified Python trainer"
+version = "0.3.0"
+description = "Independent FastAPI backend for the CodeHogwarts Python trainer"
 requires-python = ">=3.12"
 
 [tool.ruff]

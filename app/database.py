@@ -1,11 +1,9 @@
-"""Database engine and per-request sessions."""
-
-from __future__ import annotations
+"""SQLAlchemy engine and request-scoped session dependency."""
 
 from collections.abc import Iterator
 from pathlib import Path
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
@@ -23,21 +21,24 @@ engine = create_engine(
     if settings.database_url.startswith("sqlite")
     else {},
 )
-
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False, future=True)
+
+if settings.database_url.startswith("sqlite"):
+
+    @event.listens_for(engine, "connect")
+    def enable_sqlite_constraints(dbapi_connection, _) -> None:
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.execute("PRAGMA busy_timeout=5000")
+        cursor.close()
 
 
 def get_session() -> Iterator[Session]:
-    """FastAPI dependency: one session per request."""
-    session = SessionLocal()
-    try:
+    with SessionLocal() as session:
         yield session
-    finally:
-        session.close()
 
 
 def create_tables() -> None:
-    """Create the tables that do not exist yet."""
-    from app.models import Base  # imported here so every model is registered first
+    from app.models import Base
 
     Base.metadata.create_all(engine)

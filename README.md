@@ -1,83 +1,113 @@
-# CodeHogwarts — Duolingo для Python
+# CodeHogwarts Backend — независимый FastAPI JSON API
 
-Тренажёр Python с игровой механикой. Живёт на **https://maks.my/codehog/**
+Backend учебной платформы: регистрация, адаптивный тест, курс, проверка Python-кода, ёжик-помощник,
+игровая экономика и admin API. **Frontend находится в отдельном репозитории `codehog-frontend`.**
+Здесь нет HTML-шаблонов, SPA, CSS, JavaScript или каталога `app/static`.
 
-```
-лендинг → тест на уровень (без регистрации) → регистрация → личный курс
-   → уроки с проверкой кода → монеты → колесо → магазин скинов ежа
-```
+## Запуск backend
 
-## Запуск локально
+Требуется Python 3.12+.
 
 ```bash
-cp .env.example .env      # вписать EXPLABS_API_KEY и ADMIN_PASSWORD
-bash run.sh               # http://127.0.0.1:8000
+cp .env.example .env
+# Заполнить SECRET_KEY, ADMIN_PASSWORD и EXPLABS_API_KEY для нейросетевого помощника.
+bash run.sh
 ```
 
-## Из чего состоит
+По умолчанию API слушает `127.0.0.1:8000`, `BASE_PATH=codehog`:
 
-| Слой | Файлы |
+- service info: `http://127.0.0.1:8000/codehog/`;
+- Swagger: `http://127.0.0.1:8000/codehog/hog/docs`;
+- health: `http://127.0.0.1:8000/codehog/health`.
+
+Для локального frontend `.env.example` уже разрешает origins `http://127.0.0.1:7100` и
+`http://localhost:7100`. Без API-ключа модели курс и помощник используют локальные fallback-данные.
+
+## Запуск отдельного frontend
+
+Во втором терминале из соседней папки:
+
+```bash
+cd ../codehog-frontend
+npm run dev
+```
+
+Frontend откроется на `http://127.0.0.1:7100/` и будет вызывать этот backend через
+`CODEHOG_API_BASE_URL`. Cookie-сессии отправляются с `credentials: "include"`.
+
+## Архитектура и разделение ответственности
+
+```text
+app/
+├── main.py                 # application factory, lifespan, middleware, JSON-only boundary
+├── config.py               # typed settings, CORS/cookie и production-проверки
+├── database.py             # engine и request-scoped session
+├── api/
+│   ├── deps.py             # Depends: session, user, admin
+│   ├── router.py           # сборка /hog API
+│   └── routes/             # auth, learning, assistant, game, placement, admin
+├── schemas/                # Pydantic request/response-контракты
+├── services/               # бизнес-сценарии; не зависят от FastAPI
+├── repositories/           # SQLAlchemy-запросы и ownership-проверки
+├── models/                 # 16 таблиц SQLAlchemy
+└── core/security.py        # security headers, Origin и rate limits
+```
+
+Поток: **HTTP router → application service → repository → SQLAlchemy**. Роутеры принимают и
+возвращают DTO, сервисы выполняют сценарии, репозитории изолируют SQL и проверяют владельца ресурса.
+
+## Контракт с frontend
+
+Frontend вызывает `CODEHOG_API_BASE_URL`, по умолчанию `/codehog/hog` на production и
+`http://127.0.0.1:8000/codehog/hog` при локальном раздельном запуске.
+
+- `CORS_ORIGINS` — список точных frontend origins через запятую, без путей и `*`.
+- Изменяющие запросы с неизвестным `Origin` получают 403.
+- CORS и `SecurityMiddleware` используют один whitelist.
+- Cookie: HttpOnly, настраиваемые Secure/SameSite и ограниченный `path`.
+- Для разных сайтов нужны HTTPS, `COOKIE_SAMESITE=none`, `COOKIE_SECURE=true`.
+- При совместном Caddy-домене достаточно `SameSite=Lax`, CORS можно оставить пустым.
+
+## Ёжик-помощник
+
+`POST /hog/tasks/{task_id}/assistant` принимает вопрос, черновик кода и уровень подсказки.
+Ограничение «не решать за ученика» обеспечено слоями:
+
+1. В prompt не передаются правильный ответ, эталонное решение и скрытые проверки.
+2. Прямая просьба выдать решение отклоняется до обращения к модели.
+3. Ответ модели считается недоверенным: фильтр ищет ответ, строки эталона и готовую функцию.
+4. При утечке или недоступности модели возвращается безопасная локальная подсказка.
+5. `TaskOut` не содержит поля `answer`, `solution`, `checks`.
+
+## Основные API
+
+| Ресурс | Эндпоинты |
 |---|---|
-| Модели (16 таблиц) | `app/models/` — user, learning, game, admin |
-| Бизнес-логика | `app/services/` — economy, sandbox, course, testbank, ai, admin, i18n |
-| HTTP | `app/api/` — pages (страницы), actions (JSON), admin (панель) |
-| Интерфейс | `app/templates/`, `app/static/` |
+| Auth | `POST /hog/auth/register`, `/login`, `/logout`, `GET /hog/auth/me` |
+| Диагностика | `GET /hog/test/questions`, `POST /hog/test/submit` |
+| Курс | `GET /hog/course`, `GET /hog/lessons/{id}`, `GET /hog/profile` |
+| Задания | `POST /hog/tasks/{id}/check`, `POST /hog/tasks/{id}/assistant` |
+| Игра | `GET /hog/shop`, `POST /hog/shop/buy/{sku}`, `/equip/{sku}`, `/wheel/spin` |
+| Админ | `GET /hog/admin/stats`, bonus/reset/unlock/complete |
+| Сервис | `GET /health`, `GET /hog/openapi.json` |
 
-### База: 16 таблиц
+## Проверки качества и безопасность
 
-`users` · `daily_activity` · `coin_transactions` · `test_attempts` · `courses` ·
-`modules` · `lessons` · `tasks` · `submissions` · `items` · `inventory` ·
-`wheel_spins` · `bonus_grants` · `achievements` · `user_achievements` · `memes`
+```bash
+python -m pip install -r requirements-dev.txt
+python -m ruff check app tests
+python -m ruff format --check app tests
+python -m pytest -q
+```
 
-### Ключевые решения
+9 тестов проверяют API, auth, ownership, скрытие ответов, помощника, placement, sandbox, JSON-only
+границу и CORS. Дополнительно: bcrypt, подписанные expiring-сессии, security headers, rate limits,
+SQLite foreign keys и production fail-fast для небезопасных секретов.
 
-- **Код учеников исполняется в отдельном процессе** (`services/sandbox.py`) с лимитами CPU,
-  памяти и времени. Запрещены импорты системных модулей, `eval`, `exec`, `open`.
-  Для публичного сервиса этого мало — нужен контейнер без сети.
-- **Курс генерирует модель, но структуру задаём мы.** Каркас тем — в `services/curriculum.py`,
-  модель наполняет один урок за вызов. Всё сгенерированное проверяется: типы заданий,
-  наличие ответов, а для задач на код — **реальный прогон эталонного решения в песочнице**.
-  Не прошло — берётся шаблонный урок.
-- **Первый урок отдаётся мгновенно**: он и вводные модули написаны вручную
-  (`services/ready_lessons.py`), следующие уроки готовятся в фоне (`services/prefetch.py`).
-- **Наполнение урока защищено уникальным индексом** `(lesson_id, order_index)`:
-  фоновый поток и запрос пользователя могут взяться за один урок одновременно.
-- **Баланс монет — кеш, источник истины — журнал** `coin_transactions`.
-- **Приз колеса определяет сервер** (`secrets.randbelow`), браузер только рисует анимацию.
-  Повторный запрос за ту же веху возвращает прежний результат.
+Sandbox запускает код в отдельном процессе с лимитами, но не заменяет контейнер без сети и с
+read-only filesystem для публичного запуска недоверенного кода.
 
-## Экономика
+## CI/CD
 
-| Событие | Монеты |
-|---|---:|
-| Урок (первые 3 в день) | 10 |
-| День с занятием | 15 |
-| Каждые 7 дней подряд | 35 |
-| Колесо (каждые 5 уроков) | 10–150, в среднем 24 |
-
-Проверено симуляцией: 30 дней по 3 урока → около 2000 монет.
-
-## Коллекция ежей
-
-54 скина: 6 уровней по 9, цена от 40 до 800 монет. Уровень N открывается после
-модуля N−1. Стартовый ёж выбирается при регистрации бесплатно. Активный ёж
-всегда один — это держит уникальный индекс в базе.
-
-## Админ
-
-Логин `maks-admin`, пароль из `ADMIN_PASSWORD`. Панель — `/admin`; без входа под админом
-открывается страница входа с пояснением.
-
-Умеет: аналитику по воронке и пользователям, начисление бонуса всем сразу
-(упадёт при следующем заходе), выдачу всех скинов себе, прохождение всего курса одной кнопкой,
-сброс себя или любого пользователя. Монеты у админа не списываются.
-
-## Языки
-
-Русский по умолчанию, английский и чеченский (`services/i18n.py`).
-Непереведённые строки показываются по-русски, поэтому язык добавляется без риска.
-
-## Развёртывание
-
-См. `deploy/README.md`. Коротко: `/opt/codehog`, systemd-юнит `codehog.service`,
-порт 8791, nginx отдаёт наружу через `snippets/codehog.location`.
+`.github/workflows/ci-cd.yml`: PR/push → Ruff и 9 тестов → deploy только из `main` после `quality`.
+Настройка сервера, secrets, Caddy и ручной deploy описаны в `deploy/README.md`.

@@ -23,7 +23,11 @@ from app.models import (
     UserItem,
     WheelSpin,
 )
+from app.repositories.game import GameRepository
+from app.repositories.learning import LearningRepository
 from app.services.auth import Auth
+from app.services.economy import Economy
+from app.services.exceptions import ResourceNotFoundError
 
 
 @dataclass
@@ -244,3 +248,34 @@ class AdminService:
         user.last_active_on = None
         user.lessons_since_wheel = 0
         db.commit()
+
+    def reset_by_id(self, user_id: int) -> None:
+        """Reset a selected learner without exposing persistence lookups to the router."""
+        target = self.session.get(User, user_id)
+        if target is None:
+            raise ResourceNotFoundError("error.user_not_found")
+        self.reset(target)
+
+    def unlock_collection(self, admin: User) -> None:
+        """Give the administrator every catalogue item for demonstration purposes."""
+        economy = Economy(self.session)
+        previously_active = next((owned for owned in admin.items if owned.is_equipped), None)
+        for item in GameRepository(self.session).catalogue():
+            economy.buy(admin, item)
+        if previously_active is not None:
+            economy.equip(admin, previously_active)
+        self.session.commit()
+
+    def complete_course(self, admin: User) -> None:
+        """Complete the administrator's course as a test scenario, with normal rewards."""
+        course = LearningRepository(self.session).active_course(admin.id)
+        if course is None:
+            raise ResourceNotFoundError("error.course_not_found")
+        economy = Economy(self.session)
+        for lesson in course.all_lessons:
+            if not lesson.is_completed:
+                lesson.is_completed = True
+                for task in lesson.tasks:
+                    task.is_completed = True
+                economy.complete_lesson(admin, lesson.xp_reward)
+        self.session.commit()
