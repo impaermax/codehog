@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from app.api.deps import RequiredUser, SessionDep
+from app.api.deps import Language, RequiredUser, SessionDep
 from app.schemas.game import EquipOut, PurchaseOut, ShopOut, WheelSpinOut, WheelStateOut
 from app.services.game import GameService
 
@@ -20,8 +20,8 @@ def spin_wheel(user: RequiredUser, session: SessionDep) -> WheelSpinOut:
 
 
 @router.get("/shop", response_model=ShopOut)
-def shop(user: RequiredUser, session: SessionDep) -> ShopOut:
-    return GameService(session).shop(user)
+def shop(user: RequiredUser, session: SessionDep, language: Language) -> ShopOut:
+    return GameService(session).shop(user, language)
 
 
 @router.post("/shop/buy/{sku}", response_model=PurchaseOut)

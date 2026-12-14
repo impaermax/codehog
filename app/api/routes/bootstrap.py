@@ -21,7 +21,7 @@ def bootstrap(request: Request, user: CurrentUser) -> BootstrapOut:
         languages=LANGUAGES,
         translations=get_translations(language),
         contact_email=settings.contact_email,
-        user=user_out(user) if user else None,
+        user=user_out(user, language) if user else None,
     )
 
 

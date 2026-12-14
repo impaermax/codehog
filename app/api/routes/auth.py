@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter, Response, status
 
-from app.api.deps import CurrentUser, GuestToken, SessionDep
+from app.api.deps import CurrentUser, GuestToken, Language, SessionDep
 from app.config import settings
 from app.schemas.auth import LoginIn, RegisterIn, UserOut
 from app.schemas.common import StatusOut
@@ -31,17 +31,18 @@ def register(
     response: Response,
     session: SessionDep,
     guest: GuestToken,
+    language: Language,
 ) -> UserOut:
     user = RegistrationService(session).register(body, guest)
     set_session_cookie(response, user.id)
-    return user_out(user)
+    return user_out(user, language)
 
 
 @router.post("/login", response_model=UserOut)
-def login(body: LoginIn, response: Response, session: SessionDep) -> UserOut:
+def login(body: LoginIn, response: Response, session: SessionDep, language: Language) -> UserOut:
     user = Auth(session).login(body.identifier, body.password)
     set_session_cookie(response, user.id)
-    return user_out(user)
+    return user_out(user, language)
 
 
 @router.post("/logout", response_model=StatusOut)
@@ -57,5 +58,5 @@ def logout(response: Response) -> StatusOut:
 
 
 @router.get("/me", response_model=UserOut | None)
-def me(user: CurrentUser) -> UserOut | None:
-    return user_out(user) if user else None
+def me(user: CurrentUser, language: Language) -> UserOut | None:
+    return user_out(user, language) if user else None

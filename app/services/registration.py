@@ -23,6 +23,9 @@ class RegistrationService:
         user = Auth(self.session).register(
             data.email, data.username, data.password, Level(data.level)
         )
+        # Welcome gift: one wheel spin so the wheel is playable on day one
+        # (one spin is earned per LESSONS_PER_SPIN rewarded lessons).
+        user.lessons_since_wheel = 5
         weak_topics: list[str] = []
         experience = ""
         attempt = self.learning.latest_guest_attempt(guest_token)

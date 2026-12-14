@@ -17,10 +17,18 @@ from sqlalchemy.orm import Session
 from app.models import Course, Lesson, Level, Module, Submission, Task, TaskKind, User
 from app.services.ai import AIClient, AIUnavailableError
 from app.services.curriculum import LessonTopic, all_modules, skeleton
+from app.services.i18n import DEFAULT_LANGUAGE
 from app.services.ready_lessons import READY_LESSONS
 from app.services.sandbox import Sandbox
 
 logger = logging.getLogger("codehog.course")
+
+# Human-readable language names for the generation prompt.
+LANGUAGE_NAMES = {
+    "ru": "Russian",
+    "en": "English",
+    "ce": "Chechen",
+}
 
 SYSTEM_PROMPT = (
     "You create one Python 3 lesson for the CodeHogwarts trainer. "
@@ -45,7 +53,10 @@ RULES
 5. reference_solution must pass all of its tests.
 6. Inside CODE use Python literals True, False, None. JSON true, false, null
    inside code is an error: the code will not run.
-7. theory: up to 600 characters, in Russian, with one short code example.
+7. theory: up to 600 characters, in {language}, with one short code example.
+8. Write every learner-facing string (title, theory, prompts, options, hints,
+   explanations) in {language}. Code, identifiers and Python keywords stay in
+   English.
 
 RESPONSE FORMAT
 {{
@@ -218,7 +229,11 @@ class CourseGenerator:
         return summary
 
     def fill_lesson(
-        self, lesson: Lesson, user: User, weak_topics: list[str] | None = None
+        self,
+        lesson: Lesson,
+        user: User,
+        weak_topics: list[str] | None = None,
+        language: str = DEFAULT_LANGUAGE,
     ) -> Lesson:
         """Create the lesson's tasks. Idempotent and safe against two processes racing."""
         if lesson.tasks:
@@ -232,7 +247,7 @@ class CourseGenerator:
             data, source = READY_LESSONS[topic.title], "ready"
         elif self.client.available:
             try:
-                data = self._ask_model(topic, user.level, weak_topics or [])
+                data = self._ask_model(topic, user.level, weak_topics or [], language)
                 source = "ai"
             except Exception as e:
                 logger.warning("lesson %s: the model gave no result (%s)", lesson.id, str(e)[:120])
@@ -263,13 +278,20 @@ class CourseGenerator:
         logger.info("lesson %s filled (%s), tasks: %s", lesson.id, source, len(lesson.tasks))
         return lesson
 
-    def _ask_model(self, topic: LessonTopic, level: Level, weak_topics: list[str]) -> dict | None:
+    def _ask_model(
+        self,
+        topic: LessonTopic,
+        level: Level,
+        weak_topics: list[str],
+        language: str = DEFAULT_LANGUAGE,
+    ) -> dict | None:
         prompt = PROMPT_TEMPLATE.format(
             topic=topic.title,
             goal=topic.goal,
             level=level.label,
             concepts=", ".join(topic.concepts),
             weak=", ".join(weak_topics) if weak_topics else "none found",
+            language=LANGUAGE_NAMES.get(language, "Russian"),
         )
         for attempt in (1, 2):
             reply = self.client.ask(SYSTEM_PROMPT, prompt, max_tokens=2500, temperature=0.3)

@@ -8,6 +8,7 @@ from app.schemas.game import EquipOut, PurchaseOut, ShopOut, TierOut, WheelSpinO
 from app.schemas.learning import WheelSectorOut
 from app.services.economy import SECTORS, Economy, EconomyError
 from app.services.exceptions import ResourceNotFoundError
+from app.services.i18n import DEFAULT_LANGUAGE
 from app.services.presenters import equipped_assets, skin_out, user_out
 
 
@@ -33,15 +34,15 @@ class GameService:
             spins_left=self.economy.available_spins(user),
         )
 
-    def shop(self, user: User) -> ShopOut:
+    def shop(self, user: User, language: str = DEFAULT_LANGUAGE) -> ShopOut:
         owned = {entry.item_id: entry for entry in user.items}
         grouped: dict[int, list] = {}
         for item in self.items.catalogue():
             grouped.setdefault(item.tier, []).append(
-                skin_out(item, self.economy, user, owned.get(item.id))
+                skin_out(item, self.economy, user, owned.get(item.id), language)
             )
         return ShopOut(
-            user=user_out(user),
+            user=user_out(user, language),
             equipped=equipped_assets(user),
             tiers=[TierOut(tier=tier, skins=skins) for tier, skins in sorted(grouped.items())],
             unlocked_tier=self.economy.unlocked_tier(user),
